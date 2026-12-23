@@ -138,7 +138,7 @@ class AzureChat:
         text = (choice.message.content or "").strip()
         if not text:
             text = ("I couldn't generate a response just now. Please try again, or email "
-                    "Ravish at www.ravishraheja@gmail.com.")
+                    "Ravish at www.ravishraheja@gmail.com")
         return text
 
     def answer_stream(self, question: str, context_chunks: list[Chunk],

@@ -61,7 +61,7 @@
       s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
       // Then bare URLs, skipping ones already inside an anchor (preceded by " or >)
       s = s.replace(/(?<!["'>])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-      s = s.replace(/(^|[\s(])([\w.+-]+@[\w-]+\.[\w.]+)/g, '$1<a href="mailto:$2">$2</a>');
+      s = s.replace(/(^|[\s(])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, '$1<a href="mailto:$2">$2</a>');
       return s;
     };
     for (const raw of lines) {
@@ -192,7 +192,7 @@
     if (!online) {
       const state = statusEl.dataset.state;
       if (state !== 'waking') restartWake();
-      addMessage('bot', "The assistant is just waking up — give it a few seconds and try again. If it stays offline, you can email Ravish at www.ravishraheja@gmail.com.", { error: true });
+      addMessage('bot', "The assistant is just waking up — give it a few seconds and try again. If it stays offline, you can email Ravish at www.ravishraheja@gmail.com", { error: true });
       return;
     }
 
@@ -208,7 +208,7 @@
     } catch (_) {
       typing.remove();
       history.pop();
-      addMessage('bot', "I couldn't reach the assistant. Check your connection and try again, or email Ravish at www.ravishraheja@gmail.com.", { error: true });
+      addMessage('bot', "I couldn't reach the assistant. Check your connection and try again, or email Ravish at www.ravishraheja@gmail.com", { error: true });
       restartWake();
     } finally {
       setPending(false);

@@ -256,7 +256,7 @@ def chat_stream(body: ChatRequest, request: Request) -> StreamingResponse:
             if not got_text:
                 yield sse({"type": "delta", "text":
                            "I couldn't generate a response just now. Please try again, or "
-                           "email Ravish at www.ravishraheja@gmail.com."})
+                           "email Ravish at www.ravishraheja@gmail.com"})
             yield sse({"type": "done"})
         except GeneratorExit:  # client went away; nothing left to send
             raise
