@@ -1,23 +1,22 @@
 """
-Azure OpenAI (Microsoft Foundry) wrapper for the portfolio assistant.
+Grok (xAI) wrapper for the portfolio assistant.
 
-Uses the GPT-4o deployment named in AZURE_OPENAI_DEPLOYMENT. The system
-prompt locks the model to the retrieved profile context so it cannot invent
-facts about Ravish or wander off-topic.
+Uses the OpenAI-compatible Grok API. The system prompt locks the model to the
+retrieved profile context so it cannot invent facts about Ravish or wander
+off-topic.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from typing import Callable, Optional, TypeVar
+from typing import Optional
 
-from openai import AzureOpenAI, NotFoundError, OpenAI
+from openai import OpenAI
 
 from rag import Chunk
 
 log = logging.getLogger("portfolio-bot.llm")
-T = TypeVar("T")
 
 SYSTEM_PROMPT = """You are Iris, the portfolio assistant on Ravish Raheja's personal website. Visitors are usually recruiters, hiring managers and engineers who want to learn about Ravish.
 
@@ -54,86 +53,64 @@ def build_messages(question: str, context_chunks: list[Chunk],
     return messages
 
 
-class AzureChat:
+class GrokChat:
     def __init__(self) -> None:
-        self.endpoint = os.getenv("AZURE_OPENAI_ENDPOINT", "").strip()
-        self.api_key = os.getenv("AZURE_OPENAI_API_KEY", "").strip()
-        self.deployment = os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o").strip()
-        self.api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2024-10-21").strip()
-        self.embedding_deployment = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", "").strip()
+        self.api_key = (
+            os.getenv("XAI_API_KEY", "").strip()
+            or os.getenv("GROK_API_KEY", "").strip()
+        )
+        self.base_url = os.getenv("XAI_BASE_URL", "https://api.grok.com/v1").strip().rstrip("/")
+        self.deployment = os.getenv("XAI_MODEL", "grok-4.7").strip()
+        self.embedding_deployment = os.getenv("XAI_EMBEDDING_MODEL", "v1").strip()
         self.temperature = float(os.getenv("LLM_TEMPERATURE", "0.2"))
         self.max_tokens = int(os.getenv("LLM_MAX_TOKENS", "450"))
-        # Accept either the bare origin or a pasted "Target URI" that already
-        # contains /openai or /openai/v1 — normalise to the origin.
-        self.endpoint = self.endpoint.rstrip("/")
-        for suffix in ("/openai/v1", "/openai"):
-            if self.endpoint.endswith(suffix):
-                self.endpoint = self.endpoint[: -len(suffix)]
-                break
+        # grok-4.7 defaults to high reasoning; low is enough for grounded profile Q&A.
+        self.reasoning_effort = os.getenv("XAI_REASONING_EFFORT", "low").strip() or "low"
         self._client: Optional[OpenAI] = None
-        self._use_legacy = os.getenv("AZURE_OPENAI_LEGACY_API", "false").lower() in ("1", "true", "yes")
 
     @property
     def configured(self) -> bool:
-        return bool(self.endpoint and self.api_key and self.deployment)
-
-    def _make_client(self, legacy: bool) -> OpenAI:
-        if legacy:
-            # Classic Azure OpenAI route: /openai/deployments/<name>/...?api-version=...
-            return AzureOpenAI(
-                azure_endpoint=self.endpoint,
-                api_key=self.api_key,
-                api_version=self.api_version,
-                timeout=45.0,
-                max_retries=1,
-            )
-        # Foundry / Azure OpenAI "v1" route: works for *.services.ai.azure.com,
-        # *.cognitiveservices.azure.com and *.openai.azure.com hosts, no api-version.
-        return OpenAI(
-            base_url=f"{self.endpoint}/openai/v1/",
-            api_key=self.api_key,
-            timeout=45.0,
-            max_retries=1,
-        )
+        return bool(self.api_key and self.deployment)
 
     @property
     def client(self) -> OpenAI:
         if self._client is None:
             if not self.configured:
                 raise RuntimeError(
-                    "Azure OpenAI is not configured. Set AZURE_OPENAI_ENDPOINT, "
-                    "AZURE_OPENAI_API_KEY and AZURE_OPENAI_DEPLOYMENT."
+                    "Grok is not configured. Set XAI_API_KEY and XAI_MODEL."
                 )
-            self._client = self._make_client(self._use_legacy)
+            self._client = OpenAI(
+                base_url=self.base_url,
+                api_key=self.api_key,
+                timeout=90.0,
+                max_retries=1,
+            )
         return self._client
 
-    def _call(self, fn: Callable[[OpenAI], T]) -> T:
-        """Run an API call; if the v1 route is not served by this host (404),
-        switch permanently to the legacy Azure route and retry once."""
-        try:
-            return fn(self.client)
-        except NotFoundError:
-            if self._use_legacy:
-                raise
-            log.warning("v1 route returned 404 on %s; switching to legacy Azure OpenAI route.", self.endpoint)
-            self._use_legacy = True
-            self._client = self._make_client(legacy=True)
-            return fn(self._client)
+    def _chat_kwargs(self, messages: list[dict], stream: bool = False) -> dict:
+        kwargs: dict = {
+            "model": self.deployment,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_completion_tokens": self.max_tokens,
+        }
+        if self.reasoning_effort:
+            kwargs["extra_body"] = {"reasoning_effort": self.reasoning_effort}
+        if stream:
+            kwargs["stream"] = True
+        return kwargs
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        """Only used when AZURE_OPENAI_EMBEDDING_DEPLOYMENT is set."""
-        resp = self._call(lambda c: c.embeddings.create(model=self.embedding_deployment, input=texts))
+        """Used when XAI_EMBEDDING_MODEL is set. Empty string disables embeddings."""
+        if not self.embedding_deployment:
+            raise RuntimeError("No Grok embedding model configured.")
+        resp = self.client.embeddings.create(model=self.embedding_deployment, input=texts)
         return [d.embedding for d in resp.data]
 
     def answer(self, question: str, context_chunks: list[Chunk],
                history: Optional[list[dict]] = None) -> str:
         messages = build_messages(question, context_chunks, history)
-        resp = self._call(lambda c: c.chat.completions.create(
-            model=self.deployment,
-            messages=messages,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        ))
+        resp = self.client.chat.completions.create(**self._chat_kwargs(messages))
         choice = resp.choices[0]
         text = (choice.message.content or "").strip()
         if not text:
@@ -145,16 +122,15 @@ class AzureChat:
                       history: Optional[list[dict]] = None):
         """Yield the answer as text deltas (for SSE streaming)."""
         messages = build_messages(question, context_chunks, history)
-        stream = self._call(lambda c: c.chat.completions.create(
-            model=self.deployment,
-            messages=messages,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-            stream=True,
-        ))
+        stream = self.client.chat.completions.create(**self._chat_kwargs(messages, stream=True))
         for event in stream:
             if not event.choices:
                 continue
             delta = event.choices[0].delta
+            # Reasoning models may stream reasoning_content first; only forward the answer.
             if delta and delta.content:
                 yield delta.content
+
+
+# Backwards-compatible alias for any leftover imports.
+AzureChat = GrokChat

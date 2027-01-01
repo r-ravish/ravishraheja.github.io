@@ -183,7 +183,7 @@ Arduino UNO R4 WiFi, MFRC522 RFID readers, OLED displays, wiring embedded hardwa
 
 ### This portfolio website and assistant
 
-The portfolio is hand-built with plain HTML, CSS and JavaScript (no framework) and hosted on GitHub Pages. The "Ask my AI" assistant on the Get to know me page is a small RAG system Ravish built: a FastAPI backend chunks a single Markdown profile document by headings, ranks chunks with BM25 (pure Python, no vector database or third-party retrieval service), and sends the top chunks to a GPT-4o deployment on Microsoft Foundry (Azure OpenAI) with a strict grounding prompt, rate limiting and CORS controls. It answers only from the profile document.
+The portfolio is hand-built with plain HTML, CSS and JavaScript (no framework) and hosted on GitHub Pages. The "Ask my AI" assistant on the Get to know me page is a small RAG system Ravish built: a FastAPI backend chunks a single Markdown profile document by headings, ranks chunks with BM25 plus Grok embeddings, and sends the top chunks to Grok 4.7 with a strict grounding prompt, rate limiting and CORS controls. It answers only from the profile document.
 
 ## Certifications
 

@@ -8,7 +8,7 @@ knowledge/profile.md  ──►  rag.py (heading-aware chunks + BM25)  ──►
                                                                           │
 visitor question ─────────────────────────────────────────────────────────┤
                                                                           ▼
-                                             llm.py (GPT-4o on Microsoft Foundry, strict system prompt)
+                                             llm.py (Grok 4.7, strict system prompt)
 ```
 
 * **`knowledge/profile.md`** — the only thing the bot knows. Edit this file to
@@ -16,7 +16,7 @@ visitor question ─────────────────────
   under descriptive headings.
 * **`rag.py`** — chunking, BM25 scoring, query synonym expansion, optional
   embedding fusion. Pure Python.
-* **`llm.py`** — Azure OpenAI client and the grounding system prompt.
+* **`llm.py`** — Grok client and the grounding system prompt.
 * **`main.py`** — FastAPI app: `/api/chat`, `/api/health`, CORS, rate limit.
 
 ## Run locally
@@ -25,7 +25,7 @@ visitor question ─────────────────────
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env            # fill in AZURE_OPENAI_ENDPOINT / API_KEY / DEPLOYMENT
+cp .env.example .env            # fill in XAI_API_KEY
 .venv/bin/uvicorn main:app --reload --port 8000
 ```
 
@@ -47,11 +47,14 @@ See [`../DEPLOYMENT.md`](../DEPLOYMENT.md) for the full plan (Azure App Service,
 Container Apps via the included `Dockerfile`, or Render), the environment
 variables to set, and how to point `chat.js` at the deployed URL.
 
+The live API on Render needs `XAI_API_KEY` in the service Environment settings.
+The old Azure OpenAI variables are no longer used.
+
 ## Guardrails
 
 * The system prompt forbids answering from anything other than the retrieved
   profile context and declines off-topic requests.
 * Messages are capped at 1000 characters and 12 history turns.
-* 20 requests per minute per IP (configurable) to protect your Azure quota.
-* Missing credentials → `503`; Azure errors → `502`; the frontend shows a
+* 20 requests per minute per IP (configurable) to protect your Grok quota.
+* Missing credentials → `503`; Grok errors → `502`; the frontend shows a
   friendly offline state in both cases.

@@ -7,7 +7,7 @@ Endpoints
 
 Run locally:
   cd backend
-  cp .env.example .env   # fill in your Foundry / Azure OpenAI values
+  cp .env.example .env   # fill in your Grok / xAI API key
   .venv/bin/uvicorn main:app --reload --port 8000
 
 Set SERVE_FRONTEND=true to also serve the static portfolio from the repo root
@@ -33,7 +33,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from llm import AzureChat
+from llm import GrokChat
 from rag import KnowledgeIndex
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -54,7 +54,7 @@ ALLOWED_ORIGINS = [
     o.strip() for o in os.getenv("ALLOWED_ORIGINS", _default_origins).split(",") if o.strip()
 ]
 
-llm = AzureChat()
+llm = GrokChat()
 index: KnowledgeIndex | None = None
 
 
@@ -78,7 +78,7 @@ async def lifespan(_: FastAPI):
         index = KnowledgeIndex(KNOWLEDGE_PATH, embed=None)
     log.info("Knowledge index ready: %s", index.stats())
     if not llm.configured:
-        log.warning("Azure OpenAI not configured; /api/chat will return 503 until it is.")
+        log.warning("Grok is not configured; /api/chat will return 503 until XAI_API_KEY is set.")
     yield
 
 
@@ -188,7 +188,7 @@ def _prepare_chat(body: "ChatRequest", request: Request):
     if not llm.configured:
         raise HTTPException(
             status_code=503,
-            detail="The assistant is not configured yet (missing Azure OpenAI settings).",
+            detail="The assistant is not configured yet (missing Grok API settings).",
         )
     history = [t.model_dump() for t in body.history][-8:]
     prior_user = next((t["content"] for t in reversed(history) if t["role"] == "user"), "")
@@ -220,7 +220,7 @@ def chat(body: ChatRequest, request: Request) -> ChatResponse:
     start = time.monotonic()
     try:
         reply = llm.answer(body.message, chunks, history)
-    except Exception as exc:  # network / auth / quota errors from Azure
+    except Exception as exc:  # network / auth / quota errors from Grok
         log.exception("LLM call failed")
         _log_question(body.message, sources, (time.monotonic() - start) * 1000, False, "sync")
         raise HTTPException(

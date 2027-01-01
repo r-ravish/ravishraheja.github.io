@@ -3,9 +3,9 @@ Minimal, dependency-free RAG layer.
 
 - Loads a single Markdown knowledge file.
 - Splits it into heading-aware chunks.
-- Scores chunks with BM25 (pure Python). If an Azure OpenAI embedding
-  deployment is configured, it also scores by cosine similarity and fuses
-  both rankings with Reciprocal Rank Fusion.
+- Scores chunks with BM25 (pure Python). If a Grok embedding model is
+  configured, it also scores by cosine similarity and fuses both rankings
+  with Reciprocal Rank Fusion.
 - Returns the top-k chunks plus one "core" chunk (the Snapshot section) so the
   model always knows who Ravish is, even for vague or conversational questions.
 
@@ -365,7 +365,7 @@ class KnowledgeIndex:
             if vectors is not None:
                 log.info("Embeddings loaded from cache (%d chunks).", len(vectors))
             else:
-                vectors = self.embed([c.as_context for c in self.chunks])
+                vectors = self.embed(["passage: " + c.as_context for c in self.chunks])
                 self._save_cached_vectors(md, vectors)
                 log.info("Embeddings computed and cached (%d chunks).", len(vectors))
             for c, v in zip(self.chunks, vectors):
@@ -387,14 +387,18 @@ class KnowledgeIndex:
         bm25_rank = sorted(range(len(self.chunks)), key=lambda i: -bm25_scores[i])
 
         if self.embed is not None and all(c.embedding for c in self.chunks):
-            qv = self.embed([query])[0]
-            emb_scores = [_cosine(qv, c.embedding or []) for c in self.chunks]
-            emb_rank = sorted(range(len(self.chunks)), key=lambda i: -emb_scores[i])
-            fused: dict[int, float] = {}
-            for rank_list in (bm25_rank, emb_rank):
-                for r, i in enumerate(rank_list[:20]):
-                    fused[i] = fused.get(i, 0.0) + 1.0 / (60 + r)
-            ordered = sorted(fused, key=lambda i: -fused[i])
+            try:
+                qv = self.embed(["query: " + query])[0]
+                emb_scores = [_cosine(qv, c.embedding or []) for c in self.chunks]
+                emb_rank = sorted(range(len(self.chunks)), key=lambda i: -emb_scores[i])
+                fused: dict[int, float] = {}
+                for rank_list in (bm25_rank, emb_rank):
+                    for r, i in enumerate(rank_list[:20]):
+                        fused[i] = fused.get(i, 0.0) + 1.0 / (60 + r)
+                ordered = sorted(fused, key=lambda i: -fused[i])
+            except Exception as exc:
+                log.warning("Query embedding failed (%s); using BM25 only.", exc)
+                ordered = [i for i in bm25_rank if bm25_scores[i] > 0]
         else:
             ordered = [i for i in bm25_rank if bm25_scores[i] > 0]
 
